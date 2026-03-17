@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BluxxusCode Resources — Recursos de Roblox Studio & Programación</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <!-- ============================================================
+   FIREBASE SETUP — LEE ESTO ANTES DE PUBLICAR
+   ============================================================
+   1. Ve a https://console.firebase.google.com
+   2. Crea un proyecto nuevo (ej: "bluxxuscode")
+   3. Ve a "Authentication" > "Sign-in method"
+      > Activa "Google"
+      > Activa "Correo electronico/contrasena"
+   4. Ve a Configuracion del proyecto (icono engranaje) > Tus apps > Web (</>)
+   5. Registra la app y copia el objeto firebaseConfig
+   6. Reemplaza los valores de TU_... con los tuyos abajo
+   ============================================================ -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import {
+      getAuth, GoogleAuthProvider, signInWithPopup,
+      createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      sendEmailVerification, onAuthStateChanged, signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    // ⚠️ REEMPLAZA ESTOS VALORES CON LOS DE TU PROYECTO FIREBASE ⚠️
+    const firebaseConfig = {
+      apiKey:            "TU_API_KEY",
+      authDomain:        "TU_PROYECTO.firebaseapp.com",
+      projectId:         "TU_PROYECTO",
+      storageBucket:     "TU_PROYECTO.appspot.com",
+      messagingSenderId: "TU_SENDER_ID",
+      appId:             "TU_APP_ID"
+    };
+
+    const app  = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const gProvider = new GoogleAuthProvider();
+
+    function showError(msg) {
+      const el = document.getElementById('auth-error');
+      el.textContent = msg; el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 6000);
+    }
+    function showInfo(msg) {
+      const el = document.getElementById('auth-info');
+      el.textContent = msg; el.style.display = 'block';
+    }
+    function setLoading(on) {
+      document.getElementById('auth-overlay').classList.toggle('loading', on);
+    }
+
+    // Google Sign-In
+    window._fbLoginGoogle = async () => {
+      setLoading(true);
+      try { await signInWithPopup(auth, gProvider); }
+      catch(e) { showError("Error Google: " + e.message); setLoading(false); }
+    };
+
+    // Email Register
+    window._fbRegister = async () => {
+      const email = document.getElementById('reg-email').value.trim();
+      const pass  = document.getElementById('reg-pass').value;
+      if (!email || !pass) return showError("Completa todos los campos.");
+      if (pass.length < 6) return showError("La contraseña debe tener al menos 6 caracteres.");
+      setLoading(true);
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email, pass);
+        await sendEmailVerification(cred.user);
+        showInfo("✅ Cuenta creada. Revisa tu bandeja de Gmail y verifica tu correo.");
+        setLoading(false);
+        document.getElementById('form-register').style.display = 'none';
+        document.getElementById('verify-notice').style.display = 'flex';
+        // Poll verification
+        const iv = setInterval(async () => {
+          await cred.user.reload();
+          if (cred.user.emailVerified) { clearInterval(iv); handleVerifiedUser(cred.user); }
+        }, 3000);
+      } catch(e) {
+        let msg = e.message;
+        if (e.code === 'auth/email-already-in-use') msg = "Este correo ya está registrado. Inicia sesión.";
+        showError(msg); setLoading(false);
+      }
+    };
+
+    // Email Login
+    window._fbLoginEmail = async () => {
+      const email = document.getElementById('login-email').value.trim();
+      const pass  = document.getElementById('login-pass').value;
+      if (!email || !pass) return showError("Completa todos los campos.");
+      setLoading(true);
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, pass);
+        if (!cred.user.emailVerified) {
+          showError("Verifica tu correo primero. Hemos reenviado el email.");
+          await sendEmailVerification(cred.user);
+          setLoading(false);
+          document.getElementById('form-login').style.display = 'none';
+          document.getElementById('verify-notice').style.display = 'flex';
+          const iv = setInterval(async () => {
+            await cred.user.reload();
+            if (cred.user.emailVerified) { clearInterval(iv); handleVerifiedUser(cred.user); }
+          }, 3000);
+        }
+      } catch(e) {
+        let msg = e.message;
+        if (e.code === 'auth/invalid-credential') msg = "Correo o contraseña incorrectos.";
+        showError(msg); setLoading(false);
+      }
+    };
+
+    window._fbLogout = () => signOut(auth);
+
+    onAuthStateChanged(auth, user => {
+      if (user && (user.emailVerified || user.providerData[0]?.providerId === 'google.com')) {
+        handleVerifiedUser(user);
+      } else {
+        showAuthScreen();
+      }
+    });
+
+    function handleVerifiedUser(user) {
+      const name = user.displayName || user.email.split('@')[0];
+      startWelcomeAnimation(name, user.photoURL);
+    }
+    function showAuthScreen() {
+      document.getElementById('welcome-screen').style.display = 'none';
+      document.getElementById('main-site').style.display = 'none';
+      document.getElementById('auth-overlay').style.display = 'flex';
+      setLoading(false);
+    }
+
+    window.startWelcomeAnimation = function(name, photo) {
+      document.getElementById('auth-overlay').style.display = 'none';
+      document.getElementById('main-site').style.display = 'none';
+      const ws = document.getElementById('welcome-screen');
+      ws.style.display = 'flex';
+
+      const av = document.getElementById('user-avatar-ws');
+      const ap = document.getElementById('avatar-placeholder');
+      if (photo) { av.src = photo; av.style.display = 'block'; ap.style.display = 'none'; }
+
+      const line1 = document.getElementById('ws-line1');
+      const line2 = document.getElementById('ws-line2');
+      const line3 = document.getElementById('ws-line3');
+      const text1 = '> Connecting to BluxxusCode...';
+      const text2 = '> Authentication successful ✓';
+      const text3 = 'Print("Welcome, ' + name + '!")';
+
+      let i = 0;
+      function type(el, text, cb) {
+        el.style.opacity = 1;
+        if (i < text.length) { el.textContent += text[i++]; setTimeout(() => type(el, text, cb), 42); }
+        else { i = 0; if (cb) setTimeout(cb, 500); }
+      }
+
+      setTimeout(() => {
+        type(line1, text1, () => {
+          type(line2, text2, () => {
+            type(line3, text3, () => {
+              document.getElementById('ws-progress-wrap').style.display = 'block';
+              let pct = 0;
+              const bar = document.getElementById('ws-bar');
+              const pctEl = document.getElementById('ws-pct');
+              const iv = setInterval(() => {
+                pct += 2; bar.style.width = pct + '%'; pctEl.textContent = pct + '%';
+                if (pct >= 100) { clearInterval(iv); setTimeout(enterSite, 400); }
+              }, 28);
+            });
+          });
+        });
+      }, 700);
+    };
+
+    function enterSite() {
+      const ws = document.getElementById('welcome-screen');
+      ws.style.transition = 'opacity 0.6s ease'; ws.style.opacity = '0';
+      setTimeout(() => {
+        ws.style.display = 'none';
+        const ms = document.getElementById('main-site');
+        ms.style.display = 'block'; ms.style.opacity = '0';
+        ms.style.transition = 'opacity 0.6s ease';
+        setTimeout(() => ms.style.opacity = '1', 50);
+        const u = auth.currentUser;
+        if (u) {
+          document.getElementById('nav-username').textContent = u.displayName || u.email.split('@')[0];
+          const np = document.getElementById('nav-photo');
+          if (u.photoURL) { np.src = u.photoURL; np.style.display = 'block'; }
+        }
+      }, 600);
+    }
+
+  </script>
+
+  <!-- UI globals — in a plain script so onclick= finds them immediately, before the module runs -->
+  <script>
+    function switchTab(tab) {
+      document.getElementById('form-login').style.display    = tab === 'login'    ? 'flex' : 'none';
+      document.getElementById('form-register').style.display = tab === 'register' ? 'flex' : 'none';
+      document.getElementById('verify-notice').style.display = 'none';
+      document.getElementById('auth-error').style.display    = 'none';
+      document.getElementById('auth-info').style.display     = 'none';
+      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+      document.querySelector('.auth-tab[data-tab="' + tab + '"]').classList.add('active');
+    }
+    function loginWithGoogle()   { window._fbLoginGoogle   && window._fbLoginGoogle();   }
+    function loginWithEmail()    { window._fbLoginEmail    && window._fbLoginEmail();    }
+    function registerWithEmail() { window._fbRegister      && window._fbRegister();      }
+    function logout()            { window._fbLogout        && window._fbLogout();        }
+  </script>
+
+  <style>
+    :root {
+      --bg:      #0a0000;
+      --bg2:     #140500;
+      --bg3:     #1e0800;
+      --accent:  #ff7a00;
+      --accent2: #8b0000;
+      --accent3: #c0392b;
+      --gold:    #ff9f40;
+      --text:    #f0e6e0;
+      --text-dim:#8a5a4a;
+      --border:  rgba(255,122,0,0.18);
+      --glow:    0 0 22px rgba(255,122,0,0.35);
+      --glow2:   0 0 22px rgba(139,0,0,0.4);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; font-weight: 300; overflow-x: hidden; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 2px; }
+    @keyframes drift { 0%,100%{transform:translate(0,0)} 50%{transform:translate(40px,-30px)} }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    @keyframes fadeDown { from{opacity:0;transform:translateY(-20px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes slideUp { from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.8);opacity:0.4} }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    /* ══════════════════════════
+       AUTH OVERLAY
+    ══════════════════════════ */
+    #auth-overlay {
+      position: fixed; inset: 0; z-index: 1000;
+      background: var(--bg);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+    }
+    #auth-overlay::before {
+      content: ''; position: absolute; inset: 0;
+      background-image: linear-gradient(rgba(255,122,0,0.05) 1px,transparent 1px), linear-gradient(90deg,rgba(255,122,0,0.05) 1px,transparent 1px);
+      background-size: 50px 50px; pointer-events: none;
+    }
+    .auth-orb1 { position:absolute;width:600px;height:600px;background:radial-gradient(circle,rgba(255,122,0,0.12) 0%,transparent 70%);top:-150px;left:-150px;border-radius:50%;pointer-events:none;animation:drift 12s ease-in-out infinite; }
+    .auth-orb2 { position:absolute;width:500px;height:500px;background:radial-gradient(circle,rgba(139,0,0,0.12) 0%,transparent 70%);bottom:-100px;right:-100px;border-radius:50%;pointer-events:none;animation:drift 15s ease-in-out infinite reverse; }
+
+    .auth-card {
+      position: relative; z-index: 1;
+      background: rgba(20,5,0,0.95);
+      border: 1px solid var(--border);
+      width: 100%; max-width: 420px;
+      padding: 2.5rem;
+      backdrop-filter: blur(20px);
+      animation: slideUp 0.5s ease both;
+    }
+    .auth-logo { font-family:'Orbitron',monospace;font-size:1.4rem;font-weight:900;color:var(--accent);text-align:center;margin-bottom:0.3rem;text-shadow:var(--glow); }
+    .auth-logo span { color:#fff; }
+    .auth-subtitle { font-family:'Space Mono',monospace;font-size:0.65rem;color:var(--text-dim);text-align:center;letter-spacing:0.2em;text-transform:uppercase;margin-bottom:2rem; }
+
+    .auth-tabs { display:flex;border-bottom:1px solid var(--border);margin-bottom:1.8rem; }
+    .auth-tab { font-family:'Space Mono',monospace;font-size:0.72rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim);padding:0.6rem 1.2rem;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color 0.2s,border-color 0.2s; }
+    .auth-tab.active { color:var(--accent);border-color:var(--accent); }
+    .auth-tab:hover:not(.active) { color:var(--text); }
+
+    .btn-google { display:flex;align-items:center;justify-content:center;gap:0.8rem;width:100%;background:#fff;color:#333;border:none;padding:0.85rem;font-family:'Inter',sans-serif;font-size:0.88rem;font-weight:500;cursor:pointer;transition:box-shadow 0.2s,transform 0.2s;clip-path:polygon(8px 0%,100% 0%,calc(100% - 8px) 100%,0% 100%); }
+    .btn-google:hover { box-shadow:0 4px 20px rgba(255,255,255,0.2);transform:translateY(-2px); }
+    .btn-google svg { width:18px;height:18px;flex-shrink:0; }
+
+    .auth-divider { display:flex;align-items:center;gap:1rem;margin:1.3rem 0; }
+    .auth-divider::before,.auth-divider::after { content:'';flex:1;height:1px;background:var(--border); }
+    .auth-divider span { font-family:'Space Mono',monospace;font-size:0.62rem;color:var(--text-dim);letter-spacing:0.1em; }
+
+    .auth-form { display:flex;flex-direction:column;gap:0.9rem; }
+    .auth-input { background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:'Space Mono',monospace;font-size:0.8rem;padding:0.8rem 1rem;outline:none;transition:border-color 0.2s;width:100%; }
+    .auth-input::placeholder { color:var(--text-dim); }
+    .auth-input:focus { border-color:var(--accent); }
+
+    .btn-auth { background:var(--accent);color:#fff;border:none;padding:0.85rem;font-family:'Orbitron',monospace;font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;clip-path:polygon(8px 0%,100% 0%,calc(100% - 8px) 100%,0% 100%);transition:box-shadow 0.2s,transform 0.2s;margin-top:0.3rem; }
+    .btn-auth:hover { box-shadow:var(--glow);transform:translateY(-2px); }
+
+    #auth-error { display:none;background:rgba(139,0,0,0.25);border:1px solid rgba(139,0,0,0.5);color:#ff8080;font-family:'Space Mono',monospace;font-size:0.72rem;padding:0.7rem 1rem;margin-bottom:0.5rem;line-height:1.5; }
+    #auth-info  { display:none;background:rgba(255,122,0,0.1);border:1px solid rgba(255,122,0,0.3);color:var(--gold);font-family:'Space Mono',monospace;font-size:0.72rem;padding:0.7rem 1rem;margin-bottom:0.5rem;line-height:1.5; }
+
+    #verify-notice { display:none;flex-direction:column;align-items:center;text-align:center;gap:1rem;padding:1rem 0; }
+    .verify-icon { font-size:3rem; }
+    .verify-title { font-family:'Orbitron',monospace;font-size:1rem;color:var(--accent); }
+    .verify-text { font-family:'Space Mono',monospace;font-size:0.72rem;color:var(--text-dim);line-height:1.7; }
+    .verify-pulse { width:10px;height:10px;background:var(--accent);border-radius:50%;animation:pulse 1.5s ease-in-out infinite; }
+
+    #auth-overlay.loading .auth-card { opacity:0.6;pointer-events:none; }
+
+    /* ══════════════════════════
+       WELCOME SCREEN
+    ══════════════════════════ */
+    #welcome-screen {
+      position: fixed; inset: 0; z-index: 999;
+      background: #050000;
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      overflow: hidden;
+    }
+    #welcome-screen::before {
+      content: ''; position: absolute; inset: 0;
+      background-image: linear-gradient(rgba(255,122,0,0.04) 1px,transparent 1px), linear-gradient(90deg,rgba(255,122,0,0.04) 1px,transparent 1px);
+      background-size: 40px 40px;
+    }
+    .ws-avatar-wrap { position:relative;z-index:1;margin-bottom:2rem; }
+    #user-avatar-ws { display:none;width:72px;height:72px;border-radius:50%;border:2px solid var(--accent);box-shadow:var(--glow); }
+    #avatar-placeholder { width:72px;height:72px;border-radius:50%;border:2px solid var(--accent);background:var(--bg3);display:flex;align-items:center;justify-content:center;font-size:2rem;box-shadow:var(--glow); }
+
+    .ws-terminal { position:relative;z-index:1;background:rgba(10,0,0,0.95);border:1px solid var(--border);width:100%;max-width:580px;overflow:hidden; }
+    .ws-term-bar { background:var(--bg3);padding:0.6rem 1rem;display:flex;align-items:center;gap:0.5rem;border-bottom:1px solid var(--border); }
+    .dot { width:12px;height:12px;border-radius:50%; }
+    .dot-r { background:#ff5f57; } .dot-y { background:#febc2e; } .dot-g { background:#28c840; }
+    .ws-term-label { font-family:'Space Mono',monospace;font-size:0.68rem;color:var(--text-dim);margin-left:auto; }
+    .ws-term-body { padding:1.5rem 2rem;font-family:'Space Mono',monospace;font-size:0.9rem;line-height:2; }
+    #ws-line1 { color:var(--text-dim);opacity:0; }
+    #ws-line2 { color:#50fa7b;opacity:0; }
+    #ws-line3 { color:var(--accent);font-weight:700;font-size:1.05rem;opacity:0; }
+    .ws-cursor { display:inline-block;width:9px;height:1.1em;background:var(--accent);vertical-align:text-bottom;animation:blink 0.9s step-end infinite; }
+
+    #ws-progress-wrap { display:none;padding:0 2rem 1.5rem; }
+    .ws-prog-label { font-family:'Space Mono',monospace;font-size:0.65rem;color:var(--text-dim);letter-spacing:0.15em;margin-bottom:0.5rem;display:flex;justify-content:space-between; }
+    .ws-prog-track { width:100%;height:3px;background:rgba(255,122,0,0.1); }
+    #ws-bar { height:100%;width:0%;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width 0.05s linear;box-shadow:var(--glow); }
+
+    /* ══════════════════════════
+       MAIN SITE
+    ══════════════════════════ */
+    #main-site { display:none; }
+
+    body::before { content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");pointer-events:none;z-index:9999;opacity:0.4; }
+
+    .grid-bg { position:fixed;inset:0;z-index:0;background-image:linear-gradient(rgba(255,122,0,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,122,0,0.04) 1px,transparent 1px);background-size:60px 60px;pointer-events:none; }
+
+    nav { position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:0 4rem;height:70px;background:rgba(10,0,0,0.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border); }
+    .nav-logo { font-family:'Orbitron',monospace;font-weight:900;font-size:1.3rem;color:var(--accent);text-shadow:var(--glow);letter-spacing:0.05em; }
+    .nav-logo span { color:#fff; }
+    .nav-links { display:flex;gap:2.5rem;list-style:none; }
+    .nav-links a { font-family:'Space Mono',monospace;font-size:0.78rem;color:var(--text-dim);text-decoration:none;letter-spacing:0.1em;text-transform:uppercase;transition:color 0.2s; }
+    .nav-links a:hover { color:var(--accent); }
+    .nav-user { display:flex;align-items:center;gap:0.8rem; }
+    #nav-photo { display:none;width:32px;height:32px;border-radius:50%;border:2px solid var(--accent); }
+    #nav-username { font-family:'Space Mono',monospace;font-size:0.72rem;color:var(--accent);letter-spacing:0.08em; }
+    .btn-logout { font-family:'Space Mono',monospace;font-size:0.65rem;color:var(--text-dim);background:none;border:1px solid var(--border);padding:0.35rem 0.8rem;cursor:pointer;letter-spacing:0.1em;text-transform:uppercase;transition:color 0.2s,border-color 0.2s; }
+    .btn-logout:hover { color:var(--accent2);border-color:var(--accent2); }
+
+    .hero { position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6rem 2rem 4rem;overflow:hidden; }
+    .hero-orb { position:absolute;border-radius:50%;filter:blur(80px);pointer-events:none; }
+    .orb1 { width:500px;height:500px;background:rgba(255,122,0,0.10);top:-100px;left:-100px;animation:drift 12s ease-in-out infinite; }
+    .orb2 { width:400px;height:400px;background:rgba(139,0,0,0.10);bottom:0;right:-80px;animation:drift 15s ease-in-out infinite reverse; }
+    .orb3 { width:300px;height:300px;background:rgba(192,57,43,0.10);top:40%;left:50%;transform:translateX(-50%);animation:drift 10s ease-in-out infinite 3s; }
+    .hero-tag { font-family:'Space Mono',monospace;font-size:0.72rem;color:var(--accent);letter-spacing:0.25em;text-transform:uppercase;border:1px solid rgba(255,122,0,0.3);padding:0.4rem 1.2rem;margin-bottom:2rem;display:inline-block;animation:fadeDown 0.8s ease both; }
+    .hero h1 { font-family:'Orbitron',monospace;font-size:clamp(2.5rem,7vw,5.5rem);font-weight:900;line-height:1.05;animation:fadeDown 0.8s ease 0.15s both; }
+    .hero h1 .line1 { display:block;color:#fff; }
+    .hero h1 .line2 { display:block;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text; }
+    .hero-sub { margin-top:1.5rem;font-size:1.05rem;color:var(--text-dim);max-width:560px;line-height:1.7;animation:fadeDown 0.8s ease 0.3s both; }
+    .hero-ctas { display:flex;gap:1rem;margin-top:2.5rem;animation:fadeDown 0.8s ease 0.45s both; }
+    .btn-primary { font-family:'Space Mono',monospace;font-size:0.8rem;letter-spacing:0.12em;text-transform:uppercase;text-decoration:none;color:#fff;background:var(--accent);padding:0.85rem 2.2rem;clip-path:polygon(10px 0%,100% 0%,calc(100% - 10px) 100%,0% 100%);transition:box-shadow 0.2s,transform 0.2s; }
+    .btn-primary:hover { box-shadow:var(--glow);transform:translateY(-2px); }
+    .btn-secondary { font-family:'Space Mono',monospace;font-size:0.8rem;letter-spacing:0.12em;text-transform:uppercase;text-decoration:none;color:var(--accent);border:1px solid rgba(255,122,0,0.4);padding:0.85rem 2.2rem;clip-path:polygon(10px 0%,100% 0%,calc(100% - 10px) 100%,0% 100%);transition:background 0.2s,transform 0.2s; }
+    .btn-secondary:hover { background:rgba(255,122,0,0.1);transform:translateY(-2px); }
+    .hero-stats { display:flex;gap:3rem;margin-top:4rem;animation:fadeDown 0.8s ease 0.6s both; }
+    .stat { text-align:center; }
+    .stat-num { font-family:'Orbitron',monospace;font-size:1.8rem;font-weight:700;color:var(--accent);display:block; }
+    .stat-label { font-family:'Space Mono',monospace;font-size:0.65rem;color:var(--text-dim);letter-spacing:0.15em;text-transform:uppercase; }
+
+    section { position:relative;z-index:1; }
+    .section-header { text-align:center;margin-bottom:3.5rem; }
+    .section-tag { font-family:'Space Mono',monospace;font-size:0.68rem;color:var(--accent2);letter-spacing:0.3em;text-transform:uppercase;display:block;margin-bottom:0.8rem; }
+    .section-title { font-family:'Orbitron',monospace;font-size:clamp(1.5rem,3vw,2.4rem);font-weight:700;color:#fff; }
+
+    .roblox-section { padding:5rem 4rem;background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%); }
+    .cards-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1.5rem;max-width:1200px;margin:0 auto; }
+    .card { background:var(--bg3);border:1px solid var(--border);padding:1.8rem;position:relative;overflow:hidden;transition:transform 0.3s,border-color 0.3s,box-shadow 0.3s;cursor:pointer; }
+    .card::before { content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:0;transition:opacity 0.3s; }
+    .card:hover { transform:translateY(-5px);border-color:rgba(255,122,0,0.4);box-shadow:var(--glow); }
+    .card:hover::before { opacity:1; }
+    .card.red:hover { border-color:rgba(139,0,0,0.5);box-shadow:var(--glow2); }
+    .card.red::before { background:linear-gradient(90deg,transparent,var(--accent2),transparent); }
+    .card.purple:hover { border-color:rgba(192,57,43,0.5); }
+    .card.purple::before { background:linear-gradient(90deg,transparent,var(--accent3),transparent); }
+    .card.gold:hover { border-color:rgba(255,159,64,0.5);box-shadow:0 0 20px rgba(255,159,64,0.3); }
+    .card.gold::before { background:linear-gradient(90deg,transparent,var(--gold),transparent); }
+    .card-icon { font-size:2rem;margin-bottom:1rem;display:block; }
+    .card-label { font-family:'Space Mono',monospace;font-size:0.62rem;letter-spacing:0.2em;text-transform:uppercase;color:var(--accent);margin-bottom:0.5rem; }
+    .card.red .card-label { color:var(--accent2); } .card.purple .card-label { color:var(--accent3); } .card.gold .card-label { color:var(--gold); }
+    .card-title { font-family:'Orbitron',monospace;font-size:1rem;font-weight:700;color:#fff;margin-bottom:0.7rem; }
+    .card-desc { font-size:0.87rem;color:var(--text-dim);line-height:1.65; }
+    .card-tags { display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:1.2rem; }
+    .tag { font-family:'Space Mono',monospace;font-size:0.6rem;letter-spacing:0.08em;color:var(--accent);border:1px solid rgba(255,122,0,0.2);padding:0.2rem 0.6rem; }
+    .card.red .tag { color:var(--accent2);border-color:rgba(139,0,0,0.3); } .card.purple .tag { color:var(--accent3);border-color:rgba(192,57,43,0.3); } .card.gold .tag { color:var(--gold);border-color:rgba(255,159,64,0.3); }
+    .card-link { display:inline-flex;align-items:center;gap:0.4rem;margin-top:1.2rem;font-family:'Space Mono',monospace;font-size:0.7rem;color:var(--accent);text-decoration:none;letter-spacing:0.1em;transition:gap 0.2s; }
+    .card.red .card-link { color:var(--accent2); } .card.purple .card-link { color:var(--accent3); } .card.gold .card-link { color:var(--gold); }
+    .card-link:hover { gap:0.7rem; }
+
+    .featured-banner { max-width:1200px;margin:0 auto 2rem;border:1px solid rgba(255,159,64,0.3);background:linear-gradient(135deg,rgba(255,122,0,0.07),transparent);padding:1.5rem 2rem;display:flex;align-items:center;gap:1.5rem; }
+    .featured-badge { font-family:'Orbitron',monospace;font-size:0.65rem;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;background:var(--accent);color:#fff;padding:0.3rem 0.8rem;white-space:nowrap; }
+    .featured-text { font-family:'Space Mono',monospace;font-size:0.85rem;color:var(--text); }
+    .featured-text strong { color:var(--gold); }
+
+    .prog-section { padding:5rem 4rem;background:var(--bg); }
+    .big-grid { max-width:1200px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:1.5rem; }
+    .big-card { background:var(--bg2);border:1px solid var(--border);padding:2.5rem;position:relative;overflow:hidden;transition:transform 0.3s,box-shadow 0.3s; }
+    .big-card:hover { transform:translateY(-4px);box-shadow:var(--glow); }
+    .big-card-num { font-family:'Orbitron',monospace;font-size:3.5rem;font-weight:900;color:rgba(255,122,0,0.06);position:absolute;top:1rem;right:1.5rem;line-height:1;pointer-events:none;user-select:none; }
+    .big-card-title { font-family:'Orbitron',monospace;font-size:1.15rem;font-weight:700;color:#fff;margin-bottom:1rem; }
+    .resource-list { list-style:none; }
+    .resource-list li { display:flex;align-items:flex-start;gap:0.8rem;padding:0.7rem 0;border-bottom:1px solid rgba(255,255,255,0.04);font-size:0.88rem;color:var(--text-dim);transition:color 0.2s; }
+    .resource-list li:last-child { border-bottom:none; }
+    .resource-list li:hover { color:var(--text); }
+    .resource-list li::before { content:'›';color:var(--accent);font-size:1rem;flex-shrink:0;margin-top:0.05rem; }
+    .resource-list a { color:inherit;text-decoration:none; }
+    .resource-list a:hover { color:var(--accent); }
+
+    .terminal-section { padding:5rem 4rem;background:var(--bg2); }
+    .terminal-wrap { max-width:900px;margin:0 auto;background:#080100;border:1px solid var(--border);border-radius:4px;overflow:hidden; }
+    .terminal-bar { background:var(--bg3);padding:0.6rem 1rem;display:flex;align-items:center;gap:0.5rem;border-bottom:1px solid var(--border); }
+    .terminal-title { font-family:'Space Mono',monospace;font-size:0.7rem;color:var(--text-dim);margin-left:auto; }
+    .terminal-body { padding:1.5rem 2rem;font-family:'Space Mono',monospace;font-size:0.82rem;line-height:1.9; }
+    .t-comment{color:#6b3020} .t-keyword{color:#ff79c6} .t-func{color:#50fa7b} .t-string{color:#f1fa8c} .t-var{color:var(--accent)} .t-num{color:#bd93f9} .t-prompt{color:var(--text-dim)}
+    .cursor { display:inline-block;width:8px;height:1em;background:var(--accent);vertical-align:text-bottom;animation:blink 1s step-end infinite; }
+
+    .tools-section { padding:5rem 4rem;background:var(--bg); }
+    .tools-grid { max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:1rem; }
+    .tool-item { background:var(--bg2);border:1px solid var(--border);padding:1.5rem 1.2rem;text-align:center;transition:border-color 0.2s,transform 0.2s;cursor:default; }
+    .tool-item:hover { border-color:rgba(255,122,0,0.4);transform:translateY(-3px); }
+    .tool-icon { font-size:1.8rem;margin-bottom:0.7rem; }
+    .tool-name { font-family:'Space Mono',monospace;font-size:0.72rem;color:var(--text);letter-spacing:0.06em; }
+    .tool-type { font-family:'Space Mono',monospace;font-size:0.58rem;color:var(--text-dim);letter-spacing:0.1em;text-transform:uppercase;margin-top:0.3rem; }
+
+    .tips-section { padding:5rem 4rem;background:var(--bg2); }
+    .tips-grid { max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem; }
+    .tip-card { border-left:2px solid var(--accent);padding:1.5rem;background:rgba(255,122,0,0.03); }
+    .tip-card.red { border-color:var(--accent2);background:rgba(139,0,0,0.05); }
+    .tip-card.purple { border-color:var(--accent3);background:rgba(192,57,43,0.04); }
+    .tip-num { font-family:'Orbitron',monospace;font-size:0.7rem;color:var(--accent);letter-spacing:0.2em;margin-bottom:0.6rem; }
+    .tip-card.red .tip-num { color:var(--accent2); } .tip-card.purple .tip-num { color:var(--accent3); }
+    .tip-title { font-family:'Orbitron',monospace;font-size:0.9rem;font-weight:700;color:#fff;margin-bottom:0.6rem; }
+    .tip-text { font-size:0.85rem;color:var(--text-dim);line-height:1.65; }
+
+    .divider { width:100%;height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent); }
+
+    footer { position:relative;z-index:1;background:var(--bg);border-top:1px solid var(--border);padding:3rem 4rem;display:flex;align-items:center;justify-content:space-between; }
+    .footer-logo { font-family:'Orbitron',monospace;font-size:1.1rem;font-weight:900;color:var(--accent); }
+    .footer-logo span { color:#fff; }
+    .footer-note { font-family:'Space Mono',monospace;font-size:0.68rem;color:var(--text-dim);letter-spacing:0.08em; }
+    .footer-links { display:flex;gap:1.5rem; }
+    .footer-links a { font-family:'Space Mono',monospace;font-size:0.68rem;color:var(--text-dim);text-decoration:none;letter-spacing:0.1em;text-transform:uppercase;transition:color 0.2s; }
+    .footer-links a:hover { color:var(--accent); }
+
+    @media (max-width:900px) {
+      nav { padding:0 1.5rem; } .nav-links { display:none; }
+      .roblox-section,.prog-section,.terminal-section,.tools-section,.tips-section { padding:4rem 1.5rem; }
+      .big-grid { grid-template-columns:1fr; } .tips-grid { grid-template-columns:1fr; }
+      .hero-stats { gap:2rem; } footer { flex-direction:column;gap:1.5rem;text-align:center; }
+      .auth-card { margin:1rem; } .ws-term-body { font-size:0.75rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- AUTH OVERLAY -->
+  <div id="auth-overlay">
+    <div class="auth-orb1"></div>
+    <div class="auth-orb2"></div>
+    <div class="auth-card">
+      <div class="auth-logo">Bluxxus<span>Code</span></div>
+      <div class="auth-subtitle">// Accede a los recursos</div>
+
+      <div id="auth-error"></div>
+      <div id="auth-info"></div>
+
+      <button class="btn-google" onclick="loginWithGoogle()">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+        </svg>
+        Continuar con Google
+      </button>
+
+      <div class="auth-divider"><span>o usa tu correo</span></div>
+
+      <div class="auth-tabs">
+        <div class="auth-tab active" data-tab="login"    onclick="switchTab('login')">Iniciar sesión</div>
+        <div class="auth-tab"        data-tab="register" onclick="switchTab('register')">Crear cuenta</div>
+      </div>
+
+      <div id="form-login" class="auth-form" style="display:flex;">
+        <input id="login-email" class="auth-input" type="email"    placeholder="tu@gmail.com" />
+        <input id="login-pass"  class="auth-input" type="password" placeholder="Contraseña" />
+        <button class="btn-auth" onclick="loginWithEmail()">Entrar →</button>
+      </div>
+
+      <div id="form-register" class="auth-form" style="display:none;">
+        <input id="reg-email" class="auth-input" type="email"    placeholder="tu@gmail.com" />
+        <input id="reg-pass"  class="auth-input" type="password" placeholder="Contraseña (mín. 6 caracteres)" />
+        <button class="btn-auth" onclick="registerWithEmail()">Crear cuenta →</button>
+      </div>
+
+      <div id="verify-notice">
+        <div class="verify-icon">📬</div>
+        <div class="verify-title">¡Verifica tu Gmail!</div>
+        <div class="verify-text">
+          Hemos enviado un email de verificación a tu bandeja de entrada de Gmail.<br>
+          Ábrelo y pulsa el enlace para desbloquear el acceso.<br><br>
+          <em>Esta página se actualizará sola cuando verifiques. ✓</em>
+        </div>
+        <div class="verify-pulse"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WELCOME SCREEN -->
+  <div id="welcome-screen">
+    <div class="ws-avatar-wrap">
+      <img id="user-avatar-ws" src="" alt="avatar" />
+      <div id="avatar-placeholder">👤</div>
+    </div>
+    <div class="ws-terminal">
+      <div class="ws-term-bar">
+        <div class="dot dot-r"></div>
+        <div class="dot dot-y"></div>
+        <div class="dot dot-g"></div>
+        <span class="ws-term-label">bluxxuscode_shell v2.5.0</span>
+      </div>
+      <div class="ws-term-body">
+        <div id="ws-line1">&nbsp;</div>
+        <div id="ws-line2">&nbsp;</div>
+        <div id="ws-line3">&nbsp;<span class="ws-cursor"></span></div>
+      </div>
+      <div id="ws-progress-wrap">
+        <div class="ws-prog-label">
+          <span>CARGANDO RECURSOS</span>
+          <span id="ws-pct">0%</span>
+        </div>
+        <div class="ws-prog-track"><div id="ws-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN SITE -->
+  <div id="main-site">
+    <div class="grid-bg"></div>
+
+    <nav>
+      <div class="nav-logo">Bluxxus<span>Code</span></div>
+      <ul class="nav-links">
+        <li><a href="#roblox">Roblox Studio</a></li>
+        <li><a href="#prog">Programación</a></li>
+        <li><a href="#tools">Herramientas</a></li>
+        <li><a href="#tips">Tips</a></li>
+      </ul>
+      <div class="nav-user">
+        <img id="nav-photo" src="" alt="" />
+        <span id="nav-username"></span>
+        <button class="btn-logout" onclick="logout()">Salir</button>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div class="hero-orb orb1"></div>
+      <div class="hero-orb orb2"></div>
+      <div class="hero-orb orb3"></div>
+      <span class="hero-tag">// Recursos para desarrolladores</span>
+      <h1>
+        <span class="line1">APRENDE A CREAR</span>
+        <span class="line2">EN ROBLOX STUDIO</span>
+      </h1>
+      <p class="hero-sub">Guías, tutoriales, scripts en Lua, herramientas de programación y todo lo que necesitas para construir experiencias increíbles en Roblox.</p>
+      <div class="hero-ctas">
+        <a href="#roblox" class="btn-primary">Explorar Recursos</a>
+        <a href="#prog"   class="btn-secondary">Ver Código</a>
+      </div>
+      <div class="hero-stats">
+        <div class="stat"><span class="stat-num">120+</span><span class="stat-label">Tutoriales</span></div>
+        <div class="stat"><span class="stat-num">50+</span><span class="stat-label">Scripts Lua</span></div>
+        <div class="stat"><span class="stat-num">15</span><span class="stat-label">Categorías</span></div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section id="roblox" class="roblox-section">
+      <div class="section-header">
+        <span class="section-tag">// 01 — Roblox Studio</span>
+        <h2 class="section-title">Recursos de Roblox Studio</h2>
+      </div>
+      <div class="featured-banner">
+        <span class="featured-badge">⭐ Destacado</span>
+        <span class="featured-text">Nuevo: <strong>Guía completa de Luau 2025</strong> — Tipos estáticos, optimización y buenas prácticas.</span>
+        <a href="#" class="btn-secondary" style="margin-left:auto;white-space:nowrap;font-size:0.7rem;padding:0.5rem 1.2rem;">Leer →</a>
+      </div>
+      <div class="cards-grid">
+        <div class="card"><span class="card-icon">🧱</span><span class="card-label">Fundamentos</span><div class="card-title">Introducción al Studio</div><div class="card-desc">Aprende a moverte en el editor, gestionar el Workspace y configurar tu primer proyecto.</div><div class="card-tags"><span class="tag">Principiante</span><span class="tag">Studio UI</span></div><a href="#" class="card-link">Empezar →</a></div>
+        <div class="card red"><span class="card-icon">📜</span><span class="card-label">Scripting</span><div class="card-title">Lua / Luau Scripting</div><div class="card-desc">Variables, funciones, OOP y tipos estáticos en Luau. Todo para escribir scripts potentes.</div><div class="card-tags"><span class="tag">Lua</span><span class="tag">Luau</span></div><a href="#" class="card-link">Explorar →</a></div>
+        <div class="card purple"><span class="card-icon">⚙️</span><span class="card-label">Sistemas</span><div class="card-title">DataStores & Persistencia</div><div class="card-desc">Guarda y carga datos de jugadores con DataStoreService y manejo de errores robusto.</div><div class="card-tags"><span class="tag">DataStore</span><span class="tag">Avanzado</span></div><a href="#" class="card-link">Aprender →</a></div>
+        <div class="card gold"><span class="card-icon">🎨</span><span class="card-label">Diseño</span><div class="card-title">UI / GUI Avanzada</div><div class="card-desc">Crea interfaces dinámicas con ScreenGui, Frame, TextLabel y animaciones fluidas.</div><div class="card-tags"><span class="tag">ScreenGui</span><span class="tag">TweenService</span></div><a href="#" class="card-link">Diseñar →</a></div>
+        <div class="card"><span class="card-icon">🌐</span><span class="card-label">Networking</span><div class="card-title">RemoteEvents & Functions</div><div class="card-desc">Comunica cliente y servidor de forma segura con RemoteEvent y RemoteFunction.</div><div class="card-tags"><span class="tag">Client-Server</span><span class="tag">Seguridad</span></div><a href="#" class="card-link">Ver más →</a></div>
+        <div class="card red"><span class="card-icon">🎭</span><span class="card-label">Animación</span><div class="card-title">Animaciones & Rigs</div><div class="card-desc">Crea animaciones con el Animation Editor y controla el Animator desde código.</div><div class="card-tags"><span class="tag">Animator</span><span class="tag">R15/R6</span></div><a href="#" class="card-link">Animar →</a></div>
+        <div class="card purple"><span class="card-icon">⚡</span><span class="card-label">Optimización</span><div class="card-title">Performance & Debugging</div><div class="card-desc">MicroProfiler y Developer Console para reducir lag y mejorar FPS.</div><div class="card-tags"><span class="tag">MicroProfiler</span><span class="tag">FPS</span></div><a href="#" class="card-link">Optimizar →</a></div>
+        <div class="card gold"><span class="card-icon">💰</span><span class="card-label">Monetización</span><div class="card-title">GamePasses & DevProducts</div><div class="card-desc">MarketplaceService para vender GamePasses, Developer Products y crear economías.</div><div class="card-tags"><span class="tag">MarketplaceService</span><span class="tag">Robux</span></div><a href="#" class="card-link">Monetizar →</a></div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="terminal-section">
+      <div class="section-header">
+        <span class="section-tag">// 02 — Ejemplo de Código</span>
+        <h2 class="section-title">Script de ejemplo: DataStore</h2>
+      </div>
+      <div class="terminal-wrap">
+        <div class="terminal-bar">
+          <div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div>
+          <span class="terminal-title">PlayerData.server.lua</span>
+        </div>
+        <div class="terminal-body">
+          <div><span class="t-comment">-- BluxxusCode Resources | Sistema de guardado</span></div>
+          <div><span class="t-keyword">local</span> <span class="t-var">DataStoreService</span> = game:<span class="t-func">GetService</span>(<span class="t-string">"DataStoreService"</span>)</div>
+          <div><span class="t-keyword">local</span> <span class="t-var">Players</span> = game:<span class="t-func">GetService</span>(<span class="t-string">"Players"</span>)</div>
+          <div><span class="t-keyword">local</span> <span class="t-var">playerDB</span> = DataStoreService:<span class="t-func">GetDataStore</span>(<span class="t-string">"PlayerData_v1"</span>)</div>
+          <br>
+          <div><span class="t-keyword">local function</span> <span class="t-func">loadData</span>(<span class="t-var">player</span>: Player)</div>
+          <div>&nbsp;&nbsp;<span class="t-keyword">local</span> <span class="t-var">key</span> = <span class="t-string">"player_"</span> .. <span class="t-var">player</span>.UserId</div>
+          <div>&nbsp;&nbsp;<span class="t-keyword">local</span> <span class="t-var">success</span>, <span class="t-var">data</span> = pcall(<span class="t-keyword">function</span>()</div>
+          <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="t-keyword">return</span> <span class="t-var">playerDB</span>:<span class="t-func">GetAsync</span>(<span class="t-var">key</span>)</div>
+          <div>&nbsp;&nbsp;<span class="t-keyword">end</span>)</div>
+          <div>&nbsp;&nbsp;<span class="t-keyword">if</span> <span class="t-var">success</span> <span class="t-keyword">and</span> <span class="t-var">data</span> <span class="t-keyword">then</span></div>
+          <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="t-keyword">return</span> <span class="t-var">data</span></div>
+          <div>&nbsp;&nbsp;<span class="t-keyword">else</span></div>
+          <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="t-keyword">return</span> { coins=<span class="t-num">0</span>, level=<span class="t-num">1</span>, xp=<span class="t-num">0</span> }</div>
+          <div>&nbsp;&nbsp;<span class="t-keyword">end</span></div>
+          <div><span class="t-keyword">end</span></div>
+          <br>
+          <div>Players.<span class="t-var">PlayerAdded</span>:<span class="t-func">Connect</span>(<span class="t-var">loadData</span>)</div>
+          <br>
+          <div><span class="t-prompt">>&nbsp;</span><span class="cursor"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section id="prog" class="prog-section">
+      <div class="section-header">
+        <span class="section-tag">// 03 — Programación General</span>
+        <h2 class="section-title">Recursos de Programación</h2>
+      </div>
+      <div class="big-grid">
+        <div class="big-card"><span class="big-card-num">01</span><div class="big-card-title">Aprender desde Cero</div><ul class="resource-list"><li><a href="#">freeCodeCamp — HTML, CSS, JS gratis</a></li><li><a href="#">The Odin Project — Ruta completa web</a></li><li><a href="#">CS50 Harvard — Intro informática</a></li><li><a href="#">Codecademy — Python interactivo</a></li><li><a href="#">Khan Academy — Fundamentos</a></li></ul></div>
+        <div class="big-card"><span class="big-card-num">02</span><div class="big-card-title">Documentación Oficial</div><ul class="resource-list"><li><a href="https://create.roblox.com/docs" target="_blank">Roblox Creator Docs</a></li><li><a href="#">Lua 5.1 Reference Manual</a></li><li><a href="#">Luau — Tipos y extensiones</a></li><li><a href="#">MDN Web Docs — JS, HTML, CSS</a></li><li><a href="#">DevForum Roblox</a></li></ul></div>
+        <div class="big-card"><span class="big-card-num">03</span><div class="big-card-title">Canales de YouTube</div><ul class="resource-list"><li><a href="#">AlvinBlox — Roblox Studio</a></li><li><a href="#">PeasFactory — Scripting avanzado</a></li><li><a href="#">Fireship — Web moderna</a></li><li><a href="#">Traversy Media — Proyectos</a></li><li><a href="#">The Coding Train</a></li></ul></div>
+        <div class="big-card"><span class="big-card-num">04</span><div class="big-card-title">Herramientas & Plugins</div><ul class="resource-list"><li><a href="#">Rojo — Sync con VS Code</a></li><li><a href="#">Selene — Linter Luau</a></li><li><a href="#">VS Code + Luau LSP</a></li><li><a href="#">Wally — Gestor paquetes</a></li><li><a href="#">Studio+ — Suite herramientas</a></li></ul></div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section id="tools" class="tools-section">
+      <div class="section-header">
+        <span class="section-tag">// 04 — Arsenal</span>
+        <h2 class="section-title">Herramientas del Desarrollador</h2>
+      </div>
+      <div class="tools-grid">
+        <div class="tool-item"><div class="tool-icon">🔵</div><div class="tool-name">Roblox Studio</div><div class="tool-type">Editor principal</div></div>
+        <div class="tool-item"><div class="tool-icon">⌨️</div><div class="tool-name">VS Code</div><div class="tool-type">Editor código</div></div>
+        <div class="tool-item"><div class="tool-icon">🔄</div><div class="tool-name">Rojo</div><div class="tool-type">Sincronización</div></div>
+        <div class="tool-item"><div class="tool-icon">📦</div><div class="tool-name">Wally</div><div class="tool-type">Paquetes</div></div>
+        <div class="tool-item"><div class="tool-icon">✅</div><div class="tool-name">Selene</div><div class="tool-type">Linter Lua</div></div>
+        <div class="tool-item"><div class="tool-icon">🐙</div><div class="tool-name">Git / GitHub</div><div class="tool-type">Control versión</div></div>
+        <div class="tool-item"><div class="tool-icon">🎭</div><div class="tool-name">Moon Animator</div><div class="tool-type">Animaciones</div></div>
+        <div class="tool-item"><div class="tool-icon">🌊</div><div class="tool-name">Blender</div><div class="tool-type">Modelado 3D</div></div>
+        <div class="tool-item"><div class="tool-icon">🎨</div><div class="tool-name">Aseprite</div><div class="tool-type">Pixel art</div></div>
+        <div class="tool-item"><div class="tool-icon">🔊</div><div class="tool-name">Audacity</div><div class="tool-type">Audio</div></div>
+        <div class="tool-item"><div class="tool-icon">📊</div><div class="tool-name">Analytics</div><div class="tool-type">Métricas juego</div></div>
+        <div class="tool-item"><div class="tool-icon">🗂️</div><div class="tool-name">DevForum</div><div class="tool-type">Comunidad</div></div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section id="tips" class="tips-section">
+      <div class="section-header">
+        <span class="section-tag">// 05 — Pro Tips</span>
+        <h2 class="section-title">Consejos para Devs</h2>
+      </div>
+      <div class="tips-grid">
+        <div class="tip-card"><div class="tip-num">TIP #001</div><div class="tip-title">Usa ModuleScripts</div><div class="tip-text">Organiza tu código en ModuleScripts para reutilizarlo. Evita el copy-paste y mantén código limpio.</div></div>
+        <div class="tip-card red"><div class="tip-num">TIP #002</div><div class="tip-title">Valida en el Server</div><div class="tip-text">Nunca confíes en datos del cliente. Toda lógica importante debe ejecutarse en el servidor.</div></div>
+        <div class="tip-card purple"><div class="tip-num">TIP #003</div><div class="tip-title">pcall para DataStores</div><div class="tip-text">Siempre envuelve DataStore en pcall(). Sin manejo de errores puedes perder datos del jugador.</div></div>
+        <div class="tip-card"><div class="tip-num">TIP #004</div><div class="tip-title">Debounce en eventos</div><div class="tip-text">Usa variables de debounce para evitar que un evento se dispare múltiples veces a la vez.</div></div>
+        <div class="tip-card red"><div class="tip-num">TIP #005</div><div class="tip-title">Desconecta conexiones</div><div class="tip-text">Guarda conexiones en variables y desconéctalas cuando no las necesites. Evita memory leaks.</div></div>
+        <div class="tip-card purple"><div class="tip-num">TIP #006</div><div class="tip-title">task.spawn y task.wait</div><div class="tip-text">Prefiere task.spawn() sobre coroutine y task.wait() sobre wait(). Son más precisos.</div></div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="footer-logo">Bluxxus<span>Code</span></div>
+      <div class="footer-note">Hecho para la comunidad creadora de Roblox 🎮</div>
+      <div class="footer-links">
+        <a href="#">GitHub</a>
+        <a href="#">Discord</a>
+        <a href="#">Contacto</a>
+      </div>
+    </footer>
+  </div>
+
+</body>
+</html>
